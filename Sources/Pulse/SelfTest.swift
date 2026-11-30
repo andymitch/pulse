@@ -162,6 +162,11 @@ func selfTest() throws {
           && callName(micUsers: ["com.google.Chrome"], event: false, meetOpen: true) == "Google Meet"
           && callName(micUsers: ["us.zoom.xos"], event: true, meetOpen: false) == "Call" && callName(micUsers: ["us.zoom.xos"], event: false, meetOpen: false) == nil,
           "only a call starts a recording: dictating before a meeting doesn't, a huddle or Meet window does, and a call app does when a meeting is on the calendar")
+    let installed = ["app.zen-browser.zen", "company.thebrowser.Browser"]
+    check(callName(micUsers: ["app.zen-browser.zen"], event: false, meetOpen: true, apps: installed) == "Google Meet"
+          && callName(micUsers: ["company.thebrowser.browser.helper"], event: true, meetOpen: false, apps: installed) == "Call"
+          && callName(micUsers: [whisper], event: true, meetOpen: true, apps: installed) == nil,
+          "a call in any installed browser starts a recording, whatever its helper's ID looks like")
     var work = Connections(), home = Connections(), quiet = Connections()
     work.slack = .init(workspace: "klear", meetings: true)
     work.google = .init(account: "me@klear.com")
