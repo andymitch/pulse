@@ -1,3 +1,4 @@
+import AppKit
 import AVFoundation
 import CoreAudio
 import EventKit
@@ -453,12 +454,15 @@ private func audioProperty<T>(_ object: AudioObjectID, _ selector: AudioObjectPr
     return value
 }
 
-private let callApps = ["us.zoom.xos", "com.microsoft.teams", "com.apple.FaceTime", "com.cisco.webex", "com.google.Chrome", "com.apple.Safari",
-                        "company.thebrowser.", "org.mozilla.firefox", "com.microsoft.edgemac", "com.brave.Browser"]
+private let callApps = ["us.zoom.xos", "com.microsoft.teams", "com.apple.FaceTime", "com.cisco.webex"]
 
-func callName(micUsers: [String], event: Bool, meetOpen: Bool) -> String? {
+func browsers() -> [String] {
+    NSWorkspace.shared.urlsForApplications(toOpen: URL(string: "https://example.com")!).compactMap { Bundle(url: $0)?.bundleIdentifier }
+}
+
+func callName(micUsers: [String], event: Bool, meetOpen: Bool, apps: [String] = callApps + browsers()) -> String? {
     if micUsers.contains(where: { $0.hasPrefix("com.tinyspeck.slackmacgap") }) { return "Slack huddle" }
-    guard micUsers.contains(where: { user in callApps.contains { user.hasPrefix($0) } }) else { return nil }
+    guard micUsers.contains(where: { user in apps.contains { user.lowercased().hasPrefix($0.lowercased()) } }) else { return nil }
     return meetOpen ? "Google Meet" : event ? "Call" : nil
 }
 
