@@ -297,7 +297,8 @@ final class Meetings: ObservableObject {
               let split = markdown.range(of: "\n## Transcript\n") else { return }
         summarizing.insert(saved.id)
         defer { summarizing.remove(saved.id) }
-        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        // Under the project (in $HOME), not the system temp dir: the agent runs from $HOME and can't read or write outside it.
+        let folder = saved.file.deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("summarize-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: folder) }
         let people = saved.people
         let meeting = Meeting(title: saved.title, start: saved.start, me: people.first ?? me() ?? "Me", attendees: Array(people.dropFirst()))
