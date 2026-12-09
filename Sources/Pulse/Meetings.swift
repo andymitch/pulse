@@ -323,7 +323,7 @@ final class Meetings: ObservableObject {
 private final class Capture: NSObject, SCStreamOutput {
     let folder: URL
     private var stream: SCStream?
-    private let engine = AVAudioEngine()
+    private var engine = AVAudioEngine()
     private let queue = DispatchQueue(label: "pulse.meeting-audio")
     private let begun = Date()
     private var system: AVAudioFile?
@@ -380,7 +380,9 @@ private final class Capture: NSObject, SCStreamOutput {
 
     func heal() async {
         if mic != nil, !engine.isRunning {
+            // The input device changed (a headset joined or left): the old engine keeps the old format, and tapping it with that format throws and kills Pulse.
             engine.inputNode.removeTap(onBus: 0)
+            engine = AVAudioEngine()
             startMic()
         }
         if queue.sync(execute: { Date().timeIntervalSince(lastSystem) }) > 15 {
