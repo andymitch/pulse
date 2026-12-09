@@ -248,7 +248,13 @@ final class Meetings: ObservableObject {
             (try? FileManager.default.contentsOfDirectory(at: p.dir.appendingPathComponent("recordings"), includingPropertiesForKeys: nil)) ?? []
         }
         let stopped = folders.filter { $0.lastPathComponent != capture?.folder.lastPathComponent }
-            .map { ($0, try? JSONDecoder().decode(Meeting.self, from: Data(contentsOf: $0.appendingPathComponent("meeting.json")))) }
+            .map { folder -> (URL, Meeting?) in
+                let file = folder.appendingPathComponent("meeting.json")
+                let saved = try? JSONDecoder().decode(Meeting.self, from: Data(contentsOf: file))
+                let meeting = ended(saved, in: folder)
+                if meeting?.end != saved?.end { try? JSONEncoder().encode(meeting).write(to: file) }
+                return (folder, meeting)
+            }
         return captureGroups(stopped, now: Date(), recording: recording?.start)
     }
 
@@ -470,6 +476,15 @@ func callName(micUsers: [String], event: Bool, meetOpen: Bool, apps: [String] = 
 }
 
 let restartGap: TimeInterval = 120
+
+/// A stopped capture with no end was cut off by a crash: it ended when its audio was last written, so the capture Pulse starts after relaunching joins it.
+func ended(_ meeting: Meeting?, in folder: URL) -> Meeting? {
+    guard var meeting, meeting.end == nil else { return meeting }
+    let files = (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: [.contentModificationDateKey])) ?? []
+    meeting.end = files.compactMap { try? $0.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate }.max() ?? meeting.start
+    meeting.minutes = Int(meeting.end!.timeIntervalSince(meeting.start) / 60)
+    return meeting
+}
 
 func captureGroups(_ stopped: [(folder: URL, meeting: Meeting?)], now: Date, recording: Date?) -> [[URL]] {
     var groups: [[(folder: URL, meeting: Meeting?)]] = []

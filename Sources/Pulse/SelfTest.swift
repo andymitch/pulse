@@ -202,6 +202,16 @@ func selfTest() throws {
           && names(captureGroups(takes, now: Date(timeIntervalSince1970: 1250), recording: nil)) == [["1500", "4050"]]
           && names(captureGroups(Array(takes.prefix(2)), now: Date(timeIntervalSince1970: 1400), recording: Date(timeIntervalSince1970: 1290))) == [],
           "captures restarted within two minutes join one meeting, which waits until no restart can follow")
+    let cut = FileManager.default.temporaryDirectory.appendingPathComponent("pulse-cut-\(UUID().uuidString)")
+    try FileManager.default.createDirectory(at: cut, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: cut) }
+    let cutAudio = cut.appendingPathComponent("mic.caf")
+    try Data().write(to: cutAudio)
+    try FileManager.default.setAttributes([.modificationDate: Date(timeIntervalSince1970: 1150)], ofItemAtPath: cutAudio.path)
+    let crashed = Meeting(title: "T", start: Date(timeIntervalSince1970: 1000), me: "Jane", attendees: [])
+    check(ended(crashed, in: cut)?.end == Date(timeIntervalSince1970: 1150) && ended(crashed, in: cut)?.minutes == 2
+          && ended(takes[0].meeting, in: cut)?.end == Date(timeIntervalSince1970: 1030),
+          "a capture cut off by a crash ends when its audio was last written; a stopped one keeps its end")
     let standup = Meeting(title: "Standup", start: Date(timeIntervalSince1970: 0), me: "Jane", attendees: ["Omar"], minutes: 15)
     let notes = MeetingNotes(title: "Standup", summary: "Talked launch.\nAll good.", decisions: ["Ship Friday"], points: ["Omar: update docs", "Risk: QA time"], speakers: nil)
     let file = URL(fileURLWithPath: "/m/0.md")

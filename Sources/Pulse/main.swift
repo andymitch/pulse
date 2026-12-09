@@ -172,6 +172,22 @@ if CommandLine.arguments.contains("--mcp") {
 }
 
 adoptLoginShellPath()
+
+// A crash mid-meeting would stop recording until someone reopened Pulse, so a crash reopens it.
+// Not in the first minute, so a crash at launch can't loop. The signal is raised again, so the crash report is still written.
+let launchedAt = time(nil)
+let reopen: [UnsafeMutablePointer<CChar>?] = ["/usr/bin/open", "-n", Bundle.main.bundlePath].map { strdup($0) } + [nil]
+for crash in [SIGABRT, SIGSEGV, SIGBUS, SIGILL, SIGTRAP, SIGFPE] {
+    signal(crash) { crash in
+        if time(nil) - launchedAt > 60 {
+            var pid: pid_t = 0
+            posix_spawn(&pid, reopen[0], nil, nil, reopen, environ)
+        }
+        signal(crash, SIG_DFL)
+        raise(crash)
+    }
+}
+
 let delegate = MainActor.assumeIsolated { AppDelegate() }
 MainActor.assumeIsolated {
     NSApplication.shared.delegate = delegate
