@@ -76,8 +76,14 @@ struct Settings: Codable, Equatable {
 
     static let briefingPresets: [(name: String, command: String)] = [
         ("pi", "pi -p --no-session @{prompt}"),
-        ("Claude Code", "claude -p --permission-mode acceptEdits \"$(cat {prompt})\""),
+        ("Claude Code", "claude -p --permission-mode acceptEdits --allowedTools \(slackReadTools) -- \"$(cat {prompt})\""),
     ]
+
+    // -p denies MCP tools that aren't allowed by name, and allow rules can't glob the server, so name the usual Slack servers.
+    // ponytail: a Slack server under another name stays denied; read its name from `claude mcp list` if that bites.
+    static let slackReadTools = "'" + ["claude_ai_Slack", "slack", "plugin_engineering_slack"]
+        .flatMap { ["mcp__\($0)__slack_read_*", "mcp__\($0)__slack_search_*"] }.joined(separator: ",") + "'"
+    static let oldClaudePreset = "claude -p --permission-mode acceptEdits \"$(cat {prompt})\""
 
     static let dir: URL = {
         guard demoMode || CommandLine.arguments.contains("--self-test") else { return FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("Pulse") }
@@ -91,6 +97,7 @@ struct Settings: Codable, Equatable {
     static func load(_ data: Data? = try? Data(contentsOf: file), connections: Connections? = project.connections) -> Settings {
         let defaults = (try? JSONSerialization.jsonObject(with: JSONEncoder().encode(Settings()))) as? [String: Any] ?? [:]
         var saved = data.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] } ?? [:]
+        if saved["briefingCommand"] as? String == oldClaudePreset { saved["briefingCommand"] = briefingPresets[1].command }
         let merged = defaults.merging(saved) { _, new in new }
         var loaded = (try? JSONSerialization.data(withJSONObject: merged)).flatMap { try? JSONDecoder().decode(Settings.self, from: $0) } ?? Settings()
         loaded.connections = connections ?? Connections()
