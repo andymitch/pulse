@@ -91,8 +91,12 @@ private func send(_ req: URLRequest) async throws -> (Data, URLResponse) {
     do {
         return try await api.data(for: req)
     } catch let error as URLError where error.code == .networkConnectionLost || error.code == .timedOut {
-        await api.flush()
-        return try await api.data(for: req)
+        // After sleep the pooled connection is dead, and flush() keeps using it. Only a new session opens a new one.
+        let config = api.configuration
+        config.waitsForConnectivity = true
+        let fresh = URLSession(configuration: config)
+        defer { fresh.finishTasksAndInvalidate() }
+        return try await fresh.data(for: req)
     }
 }
 
