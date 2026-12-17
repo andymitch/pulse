@@ -189,7 +189,8 @@ func runSynthesis(dir: URL, db: DB, connections: Connections, candidates: [Actio
     do {
         let changes = try JSONDecoder().decode(FactChanges.self, from: Data(contentsOf: factsOut))
         _ = try applyFacts(changes, to: db)
-        try db.setMeta("facts_since", iso.string(from: started))
+        // A source that failed is read from the same time again next run.
+        if gatherErrors.isEmpty { try db.setMeta("facts_since", iso.string(from: started)) }
         try db.setMeta("facts_error", "")
         try? FileManager.default.removeItem(at: factsOut)
     } catch {

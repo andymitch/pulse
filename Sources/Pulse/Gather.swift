@@ -198,14 +198,20 @@ func gatherGitHub(token: String, github: Connections.GitHub, since: Date) async 
         }
         enum Key: String, CodingKey { case repository }
     }
-    struct Out: Decodable { struct Search: Decodable { let nodes: [Hit] }; let search: Search }
+    struct Out: Decodable { struct Search: Decodable { struct Info: Decodable { let hasNextPage: Bool; let endCursor: String? }; let pageInfo: Info; let nodes: [Hit] }; let search: Search }
     let scope = github.scope.isEmpty ? "involves:\(github.account)" : github.scope
-    let day = since.formatted(.iso8601.year().month().day())
-    let out: Out = try await gql(githubURL, auth: "bearer \(token)",
-                                 "query($q: String!) { search(query: $q, type: ISSUE, first: 50) { nodes { ... on Issue { repository { nameWithOwner } } ... on PullRequest { repository { nameWithOwner } } \(githubThreadQuery) } } }",
-                                 ["q": "\(scope) updated:>=\(day) sort:updated-desc"])
     let after = iso.string(from: since)
-    return out.search.nodes.compactMap { hit in
+    var hits: [Hit] = [], cursor: String?
+    // ponytail: the 200 most recently updated threads, raise it if a busy org has more between briefings
+    for _ in 1...4 {
+        let out: Out = try await gql(githubURL, auth: "bearer \(token)",
+                                     "query($q: String!, $after: String) { search(query: $q, type: ISSUE, first: 50, after: $after) { pageInfo { hasNextPage endCursor } nodes { ... on Issue { repository { nameWithOwner } } ... on PullRequest { repository { nameWithOwner } } \(githubThreadQuery) } } }",
+                                     ["q": "\(scope) updated:>=\(after) sort:updated-desc", "after": cursor ?? NSNull()])
+        hits += out.search.nodes
+        guard out.search.pageInfo.hasNextPage else { break }
+        cursor = out.search.pageInfo.endCursor
+    }
+    return hits.compactMap { hit in
         guard let repo = hit.repository?.nameWithOwner, let item = githubItem(hit.thread, repo: repo, since: after), !(item.text ?? "").isEmpty else { return nil }
         return indexed(item)
     }
